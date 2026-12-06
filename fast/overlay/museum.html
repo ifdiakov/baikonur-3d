@@ -2593,7 +2593,7 @@ const editorRoadMeshes=[];layers.roads.traverse(mesh=>{if(mesh.isMesh)editorRoad
 roadLOD?.root?.traverse(mesh=>{
  if(mesh.isMesh&&mesh.userData.roadKind==='roads')editorRoadMeshes.push(mesh);
 });
-roadEditor=createRoadEditor({asyncCut:spec=>import('./src/transport-detail-job.js?v=20261114-ground-contact-v1').then(({createTransportDetailJob})=>{const job=createTransportDetailJob();return job.cut(spec).finally(()=>job.finish());}),root:layers.roads,camera,canvas:renderer.domElement,groundMeshes:lightingGroundMeshes,
+roadEditor=createRoadEditor({asyncCut:new URLSearchParams(location.search).has('syncCut')?null:spec=>import('./src/transport-detail-job.js?v=20261114-ground-contact-v1').then(({createTransportDetailJob})=>{const job=createTransportDetailJob();return job.cut(spec).finally(()=>job.finish());}),root:layers.roads,camera,canvas:renderer.domElement,groundMeshes:lightingGroundMeshes,
  roadMeshes:editorRoadMeshes,roads:transport.editableRoadPaths(),button:null,readOnly:true,
  groundSupports:transport.groundSupports?.()??[],terrainHeightAt:(x,z)=>museumTerrainHeightAt(x,z),defaultEdits:ownerRoadEdits,onChange(){eveningScene?.refreshRoadEditor(roadEditor);},
  onActiveChange(active){if(active){lightingEditor?.setActive(false);arrivalFlight?.stopFollowing();groundTraffic?.stopFollowing();document.getElementById('info').style.display='none';selectSiteCard(null);}}

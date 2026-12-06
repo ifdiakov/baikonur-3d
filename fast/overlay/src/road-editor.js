@@ -85,16 +85,21 @@ export function createRoadEditor({root,camera,canvas,groundMeshes,roadMeshes,roa
    const cut=pendingAsyncCut;pendingAsyncCut=null;
    const edits=makeRoadSurfaceCutIndex(state.hidden,joinedPaths,{sourceRoads:base});
    if(edits.clips){
-    const meshes=sourceMeshes.slice(),signature=JSON.stringify([state.hidden,joinedPaths]);
-    const source=meshes.map(mesh=>({name:mesh.name,geometry:originals.get(mesh)}));
-    let request;try{request=cut({meshes:source,hidden:state.hidden,joinedPaths,sourceRoads:base});}catch(error){request=Promise.reject(error);}
-    for(const {geometry} of source)geometry.setDrawRange(0,0);
-    initialCut=request.then(result=>{
-     for(const {geometry} of source)geometry.setDrawRange(0,Infinity);
-     if(signature!==JSON.stringify([state.hidden,joinedPaths])){for(const g of result.geometries)g?.dispose();replaceSourceGeometry();return false;}
+    const meshes=sourceMeshes.slice();
+    const stamp=()=>JSON.stringify([state.hidden,joinedPaths])+meshes.map(m=>{const g=originals.get(m),a=g.attributes.position;return a.version+':'+a.count+':'+(g.index?.version??0);}).join(',');
+    const hide=v=>{for(const m of meshes)originals.get(m).setDrawRange(0,v?0:Infinity);};
+    hide(true);
+    // Later startup steps may still re-grade the source road vertices; if they
+    // do while the worker is busy, cut the updated geometry again.
+    const run=async(attempt=0)=>{
+     const before=stamp();
+     const result=await cut({meshes:meshes.map(mesh=>({name:mesh.name,geometry:originals.get(mesh)})),hidden:state.hidden,joinedPaths,sourceRoads:base});
+     if(stamp()!==before){for(const g of result.geometries)g?.dispose();if(attempt<3)return run(attempt+1);hide(false);replaceSourceGeometry();return false;}
+     hide(false);
      meshes.forEach((mesh,i)=>{const g=result.geometries[i];if(!g)return;if(mesh.geometry!==originals.get(mesh)){g.dispose();return;}mesh.geometry=g;});
-     physicalCutStats={version:ROAD_GEOMETRY_CUT_VERSION,meshes:sourceMeshes.length,...result.stats,mode:'worker'};return true;
-    }).catch(error=>{console.warn('Worker road cut failed, cutting on the page:',error);for(const {geometry} of source)geometry.setDrawRange(0,Infinity);replaceSourceGeometry();return false;});
+     physicalCutStats={version:ROAD_GEOMETRY_CUT_VERSION,meshes:sourceMeshes.length,...result.stats,mode:'worker',attempts:attempt+1};return true;
+    };
+    initialCut=run().catch(error=>{console.warn('Worker road cut failed, cutting on the page:',error);hide(false);replaceSourceGeometry();return false;});
     return;
    }
   }

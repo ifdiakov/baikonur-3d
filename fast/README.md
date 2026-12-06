@@ -48,3 +48,8 @@ node fast/tools/make-artifact.mjs /tmp/fast-dist /tmp/fast-art  # только �
 * ЖД-сеть: явных обрывков нет; выравнивание путей вдоль дороги (issue #13, п.2–3) не трогалось.
 * Крупные модели (Сатурн ИП-5, «Протоны», «Буран») на общем виде рисуются целиком.
 * Замеры — Chromium с программным WebGL в облаке; на реальных устройствах нужна проверка.
+
+## Fix: roads sinking under terrain (2026-12-06)
+- detail-culling.js no longer culls road/rail/marking/terrain meshes or polygon-offset/transparent/no-depth-write materials, and recomputes stale bounding spheres when position attributes change.
+- road-fragment-removals.js keeps 15 access roads ending within 25 units of a site (78 → 63 removed fragments); transport bakes rebuilt.
+- road-editor.js: initial worker cut hides source meshes until the cut lands and retries if geometry changed meanwhile; `?syncCut` debug flag in museum.html.

@@ -21,8 +21,14 @@ export function createDetailCulling({scene,camera,renderer,minPixels=1.1,restore
    n++;
    if(!(o.isMesh||o.isLine||o.isPoints)||o.isInstancedMesh||o.isSkinnedMesh)return;
    if(o.userData.noDetailCull||o.frustumCulled===false||o.renderOrder>=50)return;
-   const g=o.geometry;if(!g)return;
-   if(!g.boundingSphere)g.computeBoundingSphere();
+   const g=o.geometry;if(!g||!g.attributes?.position)return;
+   // Ground overlays (roads, markings, decals) never leave the render: their
+   // geometry is re-graded and re-cut after creation.
+   const mats=Array.isArray(o.material)?o.material:[o.material];
+   if(mats.some(m=>m?.polygonOffset||m?.depthWrite===false||m?.transparent))return;
+   if(/дорог|road|разметк|трасс|OSM|рельс|rail|terrain|рельеф|земл/i.test(o.name+' '+(o.parent?.name||'')))return;
+   const pos=g.attributes.position;
+   if(!g.boundingSphere||g.userData.__dcVersion!==pos.version+':'+pos.count){g.computeBoundingSphere();g.userData.__dcVersion=pos.version+':'+pos.count;}
    if(!g.boundingSphere||!Number.isFinite(g.boundingSphere.radius))return;
    candidates.push(o);
   });
@@ -38,7 +44,9 @@ export function createDetailCulling({scene,camera,renderer,minPixels=1.1,restore
   camera.getWorldPosition(camPos);culled=0;
   for(const o of candidates){
    if(!o.parent)continue;
-   sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+   const gg=o.geometry,pp=gg?.attributes?.position;if(!pp)continue;
+   if(!gg.boundingSphere||gg.userData.__dcVersion!==pp.version+':'+pp.count){gg.computeBoundingSphere();gg.userData.__dcVersion=pp.version+':'+pp.count;}
+   sphere.copy(gg.boundingSphere).applyMatrix4(o.matrixWorld);
    let s=state.get(o);
    if(sphere.radius>maxRadius){if(s?.off){o.layers.mask|=RENDER_LAYER;s.off=false;}continue;}
    const d=Math.max(1e-3,sphere.center.distanceTo(camPos)-sphere.radius);
