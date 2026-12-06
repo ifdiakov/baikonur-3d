@@ -1,0 +1,25 @@
+{
+  "id": "soyuz-ms-30",
+  "name": "СОЮЗ МС-30",
+  "siteId": "pad-31",
+  "siteLabel": "ПЛ 31",
+  "dateLabel": "МАРТ 2027",
+  "precision": "unknown",
+  "status": "planned",
+  "updatedAt": "2026-12-06",
+  "schedule": {
+    "label": "Расписание запусков",
+    "url": "https://rockettrip.space/raspisanie"
+  },
+  "references": [
+    {
+      "url": "https://rocketlaunch.org/launch-schedule/baikonur-cosmodrome",
+      "supports": "Soyuz MS-30, Soyuz-2.1a, pad 31/6, March 2027, exact date TBD (checked 2026-12-06)."
+    },
+    {
+      "url": "https://rockettrip.space/raspisanie",
+      "supports": "Progress MS-36 and launch date 24 November 2026. The linked schedule does not specify a launch time."
+    }
+  ],
+  "selectionNote": "Progress MS-36 (24.11.2026) has passed; next crewed launch from Baikonur listed as Soyuz MS-30, March 2027, date not yet set."
+}
