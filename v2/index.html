@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Байконур 3D · v2</title>
+<meta name="description" content="Интерактивный 3D-макет космодрома Байконур: площадки, ракеты, история. Лёгкая версия для компьютеров и смартфонов.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<link rel="preload" href="data/scene.json" as="fetch" crossorigin>
+<style>
+/* VOICE: тихий полевой планшет испытателя — карта главная, интерфейс уступает ей место.
+   IDEA: бумажные «бирки» и шкалы поверх живого макета, как пометки на аэрофотоснимке.
+   PICTURE: сам 3D-макет на весь экран, небо — CSS-градиент (ноль затрат GPU).
+   COLOUR and TYPE: тёплая бумага #f4efe6, графит #16181d, сигнальный оранжевый #e8461e; Unbounded для цифр, Onest для текста.
+   LAYOUT: верхняя строка поиска, каталог — выдвижной, шкала времени внизу слева, карточка справа (на телефоне — шторка снизу). */
+:root{--paper:#f4efe6;--paper2:#e9e2d5;--ink:#16181d;--mute:#5d5f66;--signal:#e8461e;--line:rgba(22,24,29,.14);--sky-top:#2b3a5c;--sky-bottom:#f0a36b;--shadow:0 10px 30px rgba(10,12,18,.22);--r:14px;color-scheme:light}
+:root[data-mood=night]{--paper:#171b24;--paper2:#202634;--ink:#eef0f4;--mute:#a3a9b6;--line:rgba(238,240,244,.14);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:linear-gradient(180deg,var(--sky-top) 0%,var(--sky-bottom) 62%,var(--sky-bottom) 100%);color:var(--ink);font:15px/1.5 Onest,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;transition:background 1s}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.panel{background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
+.btn{min-height:44px;min-width:44px;border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:500}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.btn svg{width:20px;height:20px;flex:none}
+.chip{border:1px solid var(--line);background:var(--paper2);border-radius:999px;padding:6px 12px;font-size:13px;min-height:36px;text-align:left}
+/* labels */
+.pin{position:absolute;left:0;top:0;pointer-events:auto;border:0;background:none;padding:0;display:flex;align-items:center;gap:0;transform-origin:0 0;will-change:transform}
+.pin>*{translate:-50% -100%}
+.pin b{font:700 11px/1 Unbounded,sans-serif;background:var(--paper);color:var(--ink);border:1.5px solid var(--ink);border-radius:8px;padding:5px 6px;min-width:28px;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.25);position:relative}
+.pin b::after{content:"";position:absolute;left:50%;bottom:-6px;width:2px;height:6px;background:var(--ink);translate:-50% 0}
+.pin span{display:none}
+.pin.wide b{border-radius:8px 0 0 8px}
+.pin.wide span{display:block;font-size:12px;font-weight:500;background:var(--ink);color:var(--paper);padding:4px 9px;border-radius:0 8px 8px 0;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis;translate:-14px -100%;margin-top:0;line-height:15px;border:1.5px solid var(--ink)}
+.pin.on b{background:var(--signal);border-color:var(--signal);color:#fff}
+.pin.on b::after{background:var(--signal)}
+.pin:hover b{background:var(--ink);color:var(--paper)}
+/* top bar */
+#top{position:fixed;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+#top>*{pointer-events:auto}
+#brand{padding:8px 14px 9px;display:flex;flex-direction:column;justify-content:center;min-height:56px}
+#brand h1{font:700 17px/1.1 Unbounded,sans-serif;margin:0;letter-spacing:.01em}
+#brand p{margin:2px 0 0;font-size:12px;color:var(--mute)}
+#searchBox{position:relative;flex:1 1 320px;max-width:420px}
+#search{width:100%;height:56px;border-radius:var(--r);border:1px solid var(--line);background:color-mix(in srgb,var(--paper) 94%,transparent);padding:0 16px 0 46px;font-size:16px;box-shadow:var(--shadow);backdrop-filter:blur(10px)}
+#searchBox svg{position:absolute;left:15px;top:18px;width:20px;height:20px;color:var(--mute)}
+#results{position:absolute;top:62px;left:0;right:0;padding:6px;max-height:60vh;overflow:auto}
+.row{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;padding:9px 8px;border-radius:10px;min-height:44px}
+.row:hover{background:var(--paper2)}
+.row b{font:700 12px/1 Unbounded,sans-serif;color:var(--signal)}
+.row small{color:var(--mute);font-size:12px}
+.row.future{opacity:.45}
+.empty{margin:10px;color:var(--mute)}
+#tools{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.seg{display:flex;padding:4px;gap:2px}
+.seg .btn{border:0;background:none;min-height:40px;padding:0 10px;font-size:13px}
+.seg .btn[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+/* drawer */
+#catBtn{position:fixed;left:12px;top:calc(max(12px,env(safe-area-inset-top)) + 68px)}
+#drawer{position:fixed;left:12px;top:calc(max(12px,env(safe-area-inset-top)) + 68px);bottom:150px;width:340px;display:flex;flex-direction:column;overflow:hidden}
+#drawer header{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 8px 18px;border-bottom:1px solid var(--line)}
+#drawer h2{font:700 14px/1.2 Unbounded,sans-serif;margin:0}
+#catList{overflow:auto;padding:6px 8px 12px}
+#catList summary{list-style:none;display:flex;justify-content:space-between;align-items:center;font-weight:700;padding:12px 8px;cursor:pointer;border-radius:10px;min-height:44px}
+#catList summary::-webkit-details-marker{display:none}
+#catList summary small{font:500 12px Onest;color:var(--mute);background:var(--paper2);border-radius:999px;padding:2px 9px}
+/* time machine */
+#time{position:fixed;left:12px;bottom:max(12px,env(safe-area-inset-bottom));width:min(520px,calc(100vw - 24px));padding:12px 18px 14px}
+#time .head{display:flex;align-items:baseline;gap:12px}
+#time .head span{font-size:12px;color:var(--mute);text-transform:none}
+#yearVal{font:700 26px/1 Unbounded,sans-serif;margin-left:auto}
+#year{width:100%;margin:10px 0 2px;accent-color:var(--signal);height:28px}
+#yearNote{font-size:12px;color:var(--mute)}
+/* status corner */
+#corner{position:fixed;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+#corner>*{pointer-events:auto}
+#launch{padding:10px 14px;max-width:300px}
+#launch .k{font-size:11px;color:var(--mute);letter-spacing:.02em}
+#launchName{font:700 14px/1.2 Unbounded,sans-serif;margin:2px 0}
+#launchCount{font-weight:700;color:var(--signal)}
+#launchWhen{font-size:12px;color:var(--mute)}
+#launchPad{margin-top:6px}
+.meta{display:flex;gap:8px;align-items:center;font-size:12px;padding:6px 10px;border-radius:999px}
+.meta a,.meta button{color:inherit;background:none;border:0;padding:0;font-size:12px;text-decoration:underline;text-underline-offset:2px}
+#netChip{font-size:12px;padding:6px 10px;border-radius:999px}
+/* card */
+#card{position:fixed;right:12px;top:calc(max(12px,env(safe-area-inset-top)) + 68px);width:380px;max-height:calc(100vh - 250px);overflow:auto;padding:18px 20px 20px}
+#card .bar{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+#cardNum{font:700 12px/1 Unbounded,sans-serif;color:var(--signal)}
+#card .bar .btn{margin-left:auto}
+#card .bar .btn+.btn{margin-left:0}
+#cardTitle{font:700 21px/1.15 Unbounded,sans-serif;margin:4px 0 6px;text-wrap:balance}
+#cardOrg{font-size:13px;color:var(--mute);margin:0 0 10px}
+#cardPurpose{font-weight:700;margin:0 0 8px}
+#cardText{margin:0 0 12px;white-space:pre-line}
+#cardFacts{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px;font-size:13px}
+#cardFacts dt{color:var(--mute)}#cardFacts dd{margin:0}
+#card h3{font-size:12px;color:var(--mute);font-weight:500;margin:14px 0 6px}
+#cardArticles,#artLinks{display:flex;flex-wrap:wrap;gap:6px}
+#cardLinks,#artSources{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px}
+#cardLinks a,#artSources a{color:var(--ink)}
+/* article */
+#article{position:fixed;inset:0;background:rgba(10,12,18,.45);display:grid;place-items:center;padding:16px}
+#article .sheet{width:min(720px,100%);max-height:88vh;overflow:auto;padding:26px 28px}
+#artType{font-size:12px;color:var(--signal);font-weight:700}
+#artTitle{font:700 26px/1.15 Unbounded,sans-serif;margin:6px 0 4px;text-wrap:balance}
+#artPeriod{color:var(--mute);margin:0 0 12px}
+#artSummary{font-size:17px;margin:0 0 10px}
+#artBody h3{font-size:16px;margin:18px 0 4px}#artBody p{margin:0 0 8px;max-width:68ch}
+/* intro / credits */
+.modal{position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,12,18,.4);padding:16px}
+.modal .sheet{width:min(560px,100%);max-height:86vh;overflow:auto;padding:24px 26px}
+.modal h2{font:700 20px/1.2 Unbounded,sans-serif;margin:0 0 10px}
+.modal ul{padding-left:18px;margin:8px 0 16px}.modal li{margin:4px 0}
+.x{position:absolute}
+.sheet{position:relative}
+.sheet .close{position:absolute;right:12px;top:12px}
+#toast{position:fixed;left:50%;top:90px;translate:-50% 0;padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--paper);font-size:14px;max-width:90vw;overflow-wrap:anywhere;z-index:9}
+/* loader */
+#loader{position:fixed;inset:0;display:grid;place-items:center;transition:opacity .6s;pointer-events:none}
+#loader .sheet{width:min(420px,calc(100vw - 32px));padding:22px 24px;pointer-events:auto}
+#loader h2{font:700 22px/1.15 Unbounded,sans-serif;margin:0 0 6px}
+#loader p{margin:0 0 14px;color:var(--mute)}
+#loadTrack{height:6px;background:var(--paper2);border-radius:99px;overflow:hidden}
+#loadBar{height:100%;width:0;background:var(--signal);transition:width .2s}
+#loadText{font-size:13px;color:var(--mute);margin-top:8px;font-variant-numeric:tabular-nums}
+body.ready #loader{opacity:0}
+body:not(.ready) #top,body:not(.ready) #time,body:not(.ready) #corner,body:not(.ready) #catBtn{visibility:hidden}
+#altitude{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+@media (max-width:760px){
+ #brand p{display:none}#brand{min-height:48px;padding:6px 12px}#brand h1{font-size:14px}
+ #top{flex-wrap:wrap}
+ #searchBox{order:3;flex-basis:100%;max-width:none}#search{height:48px}#searchBox svg{top:14px}#results{top:54px}
+ #tools .seg{display:none}#tools .wide-only{display:none}
+ #catBtn{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 124px);left:12px}
+ #drawer{left:0;right:0;width:auto;top:auto;bottom:0;height:70vh;border-radius:18px 18px 0 0;z-index:5}
+ #time{width:calc(100vw - 24px);padding:10px 14px 12px}#yearVal{font-size:20px}
+ #corner{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 124px)}
+ #time .head span{display:none}
+ .meta .alt{display:none}
+ #launch{display:none}
+ #card{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58vh;border-radius:18px 18px 0 0;z-index:4;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+ body.has-card #time,body.has-card #catBtn,body.has-card #corner{visibility:hidden}
+ #article .sheet{padding:20px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="3D-макет космодрома Байконур"></canvas>
+<div id="labels"></div>
+
+<div id="loader"><div class="panel sheet">
+ <h2>Байконур в 3D</h2>
+ <p>Сначала откроется общий план. Подробные модели площадок подгрузятся, когда вы приблизитесь.</p>
+ <div id="loadTrack"><div id="loadBar"></div></div><div id="loadText">Подключаюсь…</div>
+</div></div>
+
+<header id="top">
+ <div id="brand" class="panel"><h1>Байконур</h1><p>3D-макет космодрома · лёгкая версия</p></div>
+ <div id="searchBox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+  <input id="search" type="search" placeholder="Площадка, номер или назначение" aria-label="Поиск по объектам" autocomplete="off">
+  <div id="results" class="panel" hidden></div></div>
+ <div id="tools">
+  <div class="seg panel" role="group" aria-label="Время суток">
+   <button class="btn" data-mood-btn="day" aria-pressed="true">День</button>
+   <button class="btn" data-mood-btn="dusk" aria-pressed="false">Закат</button>
+   <button class="btn" data-mood-btn="night" aria-pressed="false">Ночь</button>
+  </div>
+  <button class="btn panel" id="tourBtn" aria-pressed="false" title="Экскурсия по главным площадкам"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span class="wide-only">Экскурсия</span></button>
+  <button class="btn panel" id="homeBtn" title="Общий вид" aria-label="Общий вид"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg></button>
+  <button class="btn panel" id="helpBtn" title="Как пользоваться" aria-label="Как пользоваться">?</button>
+ </div>
+</header>
+
+<button class="btn panel" id="catBtn" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Каталог объектов</button>
+<aside id="drawer" class="panel" hidden aria-label="Каталог объектов">
+ <header><h2>Каталог объектов</h2><button class="btn" id="drawerClose" aria-label="Закрыть каталог">✕</button></header>
+ <div id="catList"></div>
+</aside>
+
+<section id="time" class="panel" aria-label="Машина времени">
+ <div class="head"><b>Машина времени</b><span>1955 — 2026</span><output id="yearVal">2026</output></div>
+ <input id="year" type="range" min="1955" max="2026" step="1" value="2026" aria-label="Год">
+ <div id="yearNote"></div>
+</section>
+
+<div id="corner">
+ <div id="netChip" class="panel" hidden>Подгружаю детали…</div>
+ <div id="launch" class="panel" hidden><div class="k">Следующий запуск</div><div id="launchName"></div><div id="launchCount"></div><div id="launchWhen"></div><button class="chip" id="launchPad"></button></div>
+ <div class="meta panel"><span class="alt">Высота ≈ <b id="altitude">—</b></span><span class="alt"> · </span><button id="creditsBtn">Авторы и лицензии</button></div>
+</div>
+
+<aside id="card" class="panel" hidden aria-live="polite">
+ <div class="bar"><span id="cardNum"></span><button class="btn" id="cardShare" title="Скопировать ссылку на объект">Поделиться</button><button class="btn" id="cardClose" aria-label="Закрыть карточку">✕</button></div>
+ <h2 id="cardTitle"></h2>
+ <p id="cardOrg"></p>
+ <p id="cardPurpose"></p>
+ <p id="cardText"></p>
+ <dl id="cardFacts"></dl>
+ <div id="cardMore"><h3>Читать в энциклопедии</h3><div id="cardArticles"></div></div>
+ <div id="cardSources"><h3>Источники</h3><div id="cardLinks"></div></div>
+</aside>
+
+<div id="article" hidden><div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="artTitle">
+ <button class="btn close" id="artClose" aria-label="Закрыть статью">✕</button>
+ <div id="artType"></div><h2 id="artTitle"></h2><p id="artPeriod"></p><p id="artSummary"></p><div id="artBody"></div>
+ <h3>Связанные статьи</h3><div id="artLinks"></div><h3>Источники</h3><div id="artSources"></div>
+</div></div>
+
+<div id="intro" class="modal" hidden><div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+ <button class="btn close" id="introClose" aria-label="Закрыть">✕</button>
+ <h2 id="introTitle">Как пользоваться</h2>
+ <ul>
+  <li><b>Перемещение:</b> тяните карту мышью или одним пальцем.</li>
+  <li><b>Поворот и наклон:</b> правая кнопка мыши или два пальца.</li>
+  <li><b>Масштаб:</b> колесо мыши или щипок. Вблизи открываются подробные модели.</li>
+  <li><b>Объект:</b> нажмите на номер площадки или на саму модель, откроется карточка.</li>
+  <li><b>Машина времени:</b> бегунок внизу показывает космодром в выбранном году.</li>
+  <li><b>Экскурсия:</b> кнопка ▶ облетает главные стартовые комплексы.</li>
+ </ul>
+ <p>Это экспериментальная лёгкая версия макета. Полная версия музея с реконструкциями запусков открыта по адресу <a href="https://museum.rockettrip.space/museum.html" target="_blank" rel="noopener">museum.rockettrip.space</a>.</p>
+</div></div>
+
+<div id="credits" class="modal" hidden><div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="credTitle">
+ <button class="btn close" id="creditsClose" aria-label="Закрыть">✕</button>
+ <h2 id="credTitle">Авторы и лицензии</h2>
+ <div id="credBody"></div>
+</div></div>
+
+<div id="toast" hidden role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

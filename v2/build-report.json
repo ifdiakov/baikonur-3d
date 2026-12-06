@@ -1,0 +1,12 @@
+{
+ "sites": [],
+ "world": [
+  {
+   "id": "world-3",
+   "name": "",
+   "tris": 2033745,
+   "bytes": 3628788
+  }
+ ],
+ "terrainBytes": 310372
+}
