@@ -37,6 +37,10 @@ node fast/tools/make-artifact.mjs /tmp/fast-dist /tmp/fast-art  # только �
 * `data/next-launch.json`, `museum.html` — просроченный «Прогресс МС-36»
   заменён на «Союз МС-30», март 2027 (дата уточняется); выбор следующего
   пуска теперь по дате.
+* `assets/terrain/satellite-detail-v2-4k.jpg` (ПК) и `-2k.jpg` (телефоны) — подложка,
+  пересобранная из исходного снимка 4000×3855 (было 1278 px): цвет из согласованной v1,
+  мелкие детали из исходника, швы мозаики подавлены; привязка прежняя
+  (`fast/tools/build-satellite-detail.py`).
 * `src/museum-mobile.css` — меню на телефоне больше не висит поверх верхней
   панели (его сбрасывал museum-chrome.css).
 
